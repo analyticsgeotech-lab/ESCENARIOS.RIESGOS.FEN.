@@ -13,9 +13,9 @@ const COLORES = {
 // 2. RUTAS DE TUS ARCHIVOS GEOJSON
 // ============================================================
 const ARCHIVOS = {
-    inundacion:      "datos/inundacion.geojson",
-    mov_masa:        "datos/mov_masa.geojson",
-    deficit_hidrico: "datos/deficit_hidrico.geojson"
+    inundacion:      "inundacion.geojson",
+    mov_masa:        "mov_masa.geojson",
+    deficit_hidrico: "deficit_hidrico.geojson"
 };
 
 // ============================================================
