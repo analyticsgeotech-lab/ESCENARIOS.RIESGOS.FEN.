@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Riesgo FEN por Distrito - Perú</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; }
+        #map { height: 100vh; width: 100%; }
+
+        .panel {
+            position: absolute; top: 10px; left: 10px; z-index: 1000;
+            background: white; padding: 15px; border-radius: 10px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.3); width: 310px;
+        }
+        .panel h3 { margin: 0 0 10px 0; font-size: 16px; color: #222; }
+        .panel label { font-size: 12px; color: #555; display: block; margin-top: 8px; }
+        .panel select, .panel button {
+            width: 100%; padding: 8px; margin-top: 3px; box-sizing: border-box;
+            border-radius: 6px; border: 1px solid #ccc; font-size: 14px;
+        }
+        .panel button {
+            background: #1a73e8; color: white; border: none; cursor: pointer;
+            margin-top: 14px; font-weight: bold;
+        }
+        .panel button:hover { background: #0d5bd1; }
+
+        .resultado {
+            margin-top: 12px; padding: 10px; background: #f5f5f5;
+            border-radius: 6px; font-size: 13px; line-height: 1.5;
+            display: none;
+        }
+        .badge {
+            display: inline-block; padding: 3px 8px; border-radius: 4px;
+            font-weight: bold; color: #000; margin-top: 5px;
+        }
+
+        .leyenda {
+            position: absolute; bottom: 15px; right: 15px; z-index: 1000;
+            background: white; padding: 10px 14px; border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25); font-size: 12px;
+            border: 1px solid #ddd;
+        }
+        .leyenda h4 { margin: 0 0 6px 0; font-size: 12px; color: #333; }
+        .leyenda div { display: flex; align-items: center; margin: 4px 0; }
+        .leyenda span.color {
+            width: 18px; height: 12px; display: inline-block;
+            margin-right: 8px; border: 1px solid #555;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="panel">
+        <h3>Consulta de Riesgo FEN</h3>
+
+        <label>Escenario de Riesgo:</label>
+        <select id="tipoPeligro">
+            <option value="inundacion">Inundaciones</option>
+            <option value="mov_masa">Movimientos en Masa</option>
+            <option value="deficit_hidrico">Déficit Hídrico</option>
+        </select>
+
+        <label>Departamento:</label>
+        <select id="departamento"><option value="">-- Todos --</option></select>
+
+        <label>Provincia:</label>
+        <select id="provincia"><option value="">-- Todas --</option></select>
+
+        <label>Distrito:</label>
+        <select id="distrito"><option value="">-- Todos --</option></select>
+
+        <button id="btnBuscar">OK / Buscar</button>
+
+        <div class="resultado" id="resultado"></div>
+    </div>
+
+    <div class="leyenda">
+        <h4>NIVELES DE RIESGO</h4>
+        <div><span class="color" style="background:#e60000"></span> Muy alto</div>
+        <div><span class="color" style="background:#ff9900"></span> Alto</div>
+        <div><span class="color" style="background:#ffff00"></span> Medio</div>
+        <div><span class="color" style="background:#33cc00"></span> Bajo</div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
