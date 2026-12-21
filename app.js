@@ -1,16 +1,16 @@
 // ============================================================
-// 1. COLORES EXACTOS DE TU MAPA ARCGIS
+// 1. COLORES DE RIESGO (según tu mapa CENEPRED)
 // ============================================================
 const COLORES = {
-    "muy alto": "#e60000",  // Rojo
-    "alto":     "#ff9900",  // Naranja
-    "medio":    "#ffff00",  // Amarillo
-    "bajo":     "#33cc00",  // Verde
-    "sin datos":"#cccccc"   // Gris
+    "muy alto": "#e60000",
+    "alto":     "#ff9900",
+    "medio":    "#ffff00",
+    "bajo":     "#33cc00",
+    "sin datos":"#cccccc"
 };
 
 // ============================================================
-// 2. RUTAS DE TUS ARCHIVOS GEOJSON
+// 2. ARCHIVOS TOPOJSON EN LA RAÍZ
 // ============================================================
 const ARCHIVOS = {
     inundacion:      "inundacion.topojson",
@@ -19,7 +19,7 @@ const ARCHIVOS = {
 };
 
 // ============================================================
-// 3. NOMBRE DE LA COLUMNA DE RIESGO SEGÚN TU ARCGIS
+// 3. CAMPOS DE RIESGO SEGÚN TU ARCGIS
 // ============================================================
 const CAMPOS_RIESGO = {
     inundacion:      "nriesg_inu",
@@ -28,19 +28,34 @@ const CAMPOS_RIESGO = {
 };
 
 // ============================================================
-// 4. MAPA BASE
+// 4. MAPA BASE Y CAPAS
 // ============================================================
-const map = L.map('map').setView([-9.19, -75.0], 5);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap'
-}).addTo(map);
+const map = L.map('map', { zoomControl: true }).setView([-9.19, -75.0], 5);
 
+const capasBase = {
+    claro: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '© OpenStreetMap © CARTO'
+    }),
+    satelite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '© Esri'
+    })
+};
+
+// Iniciar con basemap claro
+let capaBaseActual = capasBase.claro.addTo(map);
+
+// ============================================================
+// 5. VARIABLES DE ESTADO
+// ============================================================
 let cache = {};
 let capaActual = null;
 let capaDepartamentos = null;
+let capaEtiquetasDep = null;
+let capaEtiquetasDist = null;
+let mostrarEtiquetasDist = false; // se activa con zoom >= 10 o con OK
 
 // ============================================================
-// 5. FUNCIONES AUXILIARES
+// 6. FUNCIONES AUXILIARES
 // ============================================================
 function getCampoRiesgo(tipo) {
     return CAMPOS_RIESGO[tipo] || "N_Riesgo";
@@ -57,20 +72,28 @@ function colorPorNivel(nivel) {
 }
 
 // ============================================================
-// 6. CARGA Y DIBUJO DEL ESCENARIO
+// 7. CARGA DE ESCENARIO (TopoJSON -> GeoJSON)
 // ============================================================
-async function cargarEscenario(tipo) {
+async function cargarEscenario(tipo, mantenerFiltros = false) {
     if (!cache[tipo]) {
         const r = await fetch(ARCHIVOS[tipo]);
         const topo = await r.json();
         const nombreObjeto = Object.keys(topo.objects)[0];
         cache[tipo] = topojson.feature(topo, topo.objects[nombreObjeto]);
     }
+
     dibujar(tipo, cache[tipo]);
-    llenarDepartamentos(cache[tipo]);
+
+    if (!mantenerFiltros) {
+        llenarDepartamentos(cache[tipo]);
+    }
     dibujarBordesDepartamentos(cache[tipo]);
+    prepararEtiquetasDepartamentos(cache[tipo]);
 }
 
+// ============================================================
+// 8. DIBUJAR DISTRITOS
+// ============================================================
 function dibujar(tipo, geojson) {
     if (capaActual) map.removeLayer(capaActual);
     const campoRiesgo = getCampoRiesgo(tipo);
@@ -80,9 +103,9 @@ function dibujar(tipo, geojson) {
             const nivel = feat.properties[campoRiesgo];
             return {
                 fillColor: colorPorNivel(nivel),
-                fillOpacity: 0.9,
-                color: "#666666",
-                weight: 0.4
+                fillOpacity: 0.88,
+                color: "#9e9e9e",   // borde plomo ligero
+                weight: 0.4         // delgado
             };
         },
         onEachFeature: (feat, layer) => {
@@ -100,7 +123,7 @@ function dibujar(tipo, geojson) {
 }
 
 // ============================================================
-// 7. BORDES NEGROS DE DEPARTAMENTOS (COMO EN TU MAPA)
+// 9. BORDES DEPARTAMENTALES (negro ligero)
 // ============================================================
 function dibujarBordesDepartamentos(geojson) {
     if (capaDepartamentos) map.removeLayer(capaDepartamentos);
@@ -130,12 +153,75 @@ function dibujarBordesDepartamentos(geojson) {
     });
 
     capaDepartamentos = L.geoJSON({ type: "FeatureCollection", features: featuresDep }, {
-        style: { fill: false, color: "#000000", weight: 1.5 }
+        interactive: false,
+        style: { fill: false, color: "#222222", weight: 1.1 }
     }).addTo(map);
 }
 
 // ============================================================
-// 8. LLENAR FILTROS EN CASCADA
+// 10. ETIQUETAS DE DEPARTAMENTOS (por defecto)
+// ============================================================
+function prepararEtiquetasDepartamentos(geojson) {
+    if (capaEtiquetasDep) map.removeLayer(capaEtiquetasDep);
+    const centros = {};
+    geojson.features.forEach(f => {
+        const dep = f.properties.NOMBDEP;
+        if (!dep || !f.geometry) return;
+        const bounds = L.geoJSON(f).getBounds();
+        if (!bounds.isValid()) return;
+        const c = bounds.getCenter();
+        if (!centros[dep]) centros[dep] = { lat: 0, lng: 0, n: 0 };
+        centros[dep].lat += c.lat;
+        centros[dep].lng += c.lng;
+        centros[dep].n += 1;
+    });
+
+    capaEtiquetasDep = L.layerGroup().addTo(map);
+    Object.keys(centros).forEach(dep => {
+        const c = centros[dep];
+        const lat = c.lat / c.n;
+        const lng = c.lng / c.n;
+        L.marker([lat, lng], {
+            interactive: false,
+            icon: L.divIcon({
+                className: 'label-dep',
+                html: dep,
+                iconSize: [1, 1]
+            })
+        }).addTo(capaEtiquetasDep);
+    });
+}
+
+// ============================================================
+// 11. ETIQUETAS DE DISTRITOS (solo con zoom o búsqueda)
+// ============================================================
+function actualizarEtiquetasDistritos(geojson, campoRiesgo) {
+    if (capaEtiquetasDist) map.removeLayer(capaEtiquetasDist);
+    capaEtiquetasDist = null;
+
+    if (!mostrarEtiquetasDist) return;
+
+    capaEtiquetasDist = L.layerGroup().addTo(map);
+    geojson.features.forEach(f => {
+        const p = f.properties || {};
+        const nombre = p.NOMBDIST;
+        if (!nombre || !f.geometry) return;
+        const bounds = L.geoJSON(f).getBounds();
+        if (!bounds.isValid()) return;
+        const c = bounds.getCenter();
+        L.marker([c.lat, c.lng], {
+            interactive: false,
+            icon: L.divIcon({
+                className: 'label-dist',
+                html: nombre,
+                iconSize: [1, 1]
+            })
+        }).addTo(capaEtiquetasDist);
+    });
+}
+
+// ============================================================
+// 12. LLENAR SELECTS EN CASCADA
 // ============================================================
 function llenarDepartamentos(geojson) {
     const deps = new Set();
@@ -143,8 +229,11 @@ function llenarDepartamentos(geojson) {
         if (f.properties.NOMBDEP) deps.add(f.properties.NOMBDEP);
     });
     const sel = document.getElementById('departamento');
+    const valorPrevio = sel.value;
     sel.innerHTML = '<option value="">-- Todos --</option>' +
         [...deps].sort().map(d => `<option value="${d}">${d}</option>`).join('');
+    if (valorPrevio && deps.has(valorPrevio)) sel.value = valorPrevio;
+
     document.getElementById('provincia').innerHTML = '<option value="">-- Todas --</option>';
     document.getElementById('distrito').innerHTML  = '<option value="">-- Todos --</option>';
 }
@@ -175,11 +264,31 @@ function llenarDistritos(dep, prov) {
 }
 
 // ============================================================
-// 9. EVENTOS DE LOS SELECTORES
+// 13. EVENTOS
 // ============================================================
-document.getElementById('tipoPeligro').addEventListener('change', e => {
-    document.getElementById('resultado').style.display = "none";
-    cargarEscenario(e.target.value);
+document.getElementById('tipoPeligro').addEventListener('change', async e => {
+    const dep  = document.getElementById('departamento').value;
+    const prov = document.getElementById('provincia').value;
+    const dist = document.getElementById('distrito').value;
+
+    await cargarEscenario(e.target.value, true);
+
+    // Restaurar filtros si existían
+    if (dep) {
+        document.getElementById('departamento').value = dep;
+        llenarProvincias(dep);
+    }
+    if (prov) {
+        document.getElementById('provincia').value = prov;
+        llenarDistritos(dep, prov);
+    }
+    if (dist) {
+        document.getElementById('distrito').value = dist;
+        // Reejecutar búsqueda automáticamente
+        document.getElementById('btnBuscar').click();
+    } else {
+        document.getElementById('resultado').style.display = "none";
+    }
 });
 
 document.getElementById('departamento').addEventListener('change', e => {
@@ -197,7 +306,7 @@ document.getElementById('provincia').addEventListener('change', e => {
 });
 
 // ============================================================
-// 10. BOTÓN OK: FILTRA + HACE ZOOM
+// 14. BOTÓN OK: FILTRA + ZOOM + ETIQUETAS DISTRITO
 // ============================================================
 document.getElementById('btnBuscar').addEventListener('click', () => {
     const tipo = document.getElementById('tipoPeligro').value;
@@ -220,16 +329,21 @@ document.getElementById('btnBuscar').addEventListener('click', () => {
             bounds = bounds ? bounds.extend(layer.getBounds()) : layer.getBounds();
             encontrados.push(p);
         } else {
-            layer.setStyle({ opacity: 0.1, fillOpacity: 0.05, weight: 0.2 });
+            layer.setStyle({ opacity: 0.15, fillOpacity: 0.05, weight: 0.2 });
         }
     });
 
     if (bounds) map.fitBounds(bounds, { padding: [30, 30] });
 
+    if (dist) {
+        mostrarEtiquetasDist = true;
+        actualizarEtiquetasDistritos(cache[tipo], campoRiesgo);
+    }
+
     const box = document.getElementById('resultado');
     box.style.display = "block";
     if (encontrados.length === 0) {
-        box.innerHTML = "No hay datos para ese filtro.";
+        box.innerHTML = "No hay datos para ese filtro en este escenario.";
         return;
     }
     if (dist) {
@@ -247,6 +361,84 @@ document.getElementById('btnBuscar').addEventListener('click', () => {
 });
 
 // ============================================================
-// 11. INICIO
+// 15. ZOOM: MOSTRAR/OCULTAR ETIQUETAS DE DISTRITOS Y DEPARTAMENTOS
+// ============================================================
+map.on('zoomend', () => {
+    const z = map.getZoom();
+    const tipo = document.getElementById('tipoPeligro').value;
+    const campoRiesgo = getCampoRiesgo(tipo);
+
+    if (z >= 10) {
+        mostrarEtiquetasDist = true;
+    } else {
+        mostrarEtiquetasDist = false;
+    }
+
+    // Mostrar departamentos solo si NO hay etiquetas de distrito activas
+    if (capaEtiquetasDep) {
+        if (mostrarEtiquetasDist) {
+            map.removeLayer(capaEtiquetasDep);
+            capaEtiquetasDep = null;
+        } else {
+            // Recrear si no están
+            prepararEtiquetasDepartamentos(cache[tipo]);
+        }
+    }
+
+    if (cache[tipo]) {
+        actualizarEtiquetasDistritos(cache[tipo], campoRiesgo);
+    }
+});
+
+// ============================================================
+// 16. BASEMAP + TEMA CLARO/OSCURO
+// ============================================================
+document.getElementById('basemapSelect').addEventListener('change', e => {
+    const valor = e.target.value;
+    if (capaBaseActual) map.removeLayer(capaBaseActual);
+    if (valor === 'satelite') {
+        capaBaseActual = capasBase.satelite.addTo(map);
+        capaBaseActual.bringToBack();
+    } else {
+        // Claro/oscuro según tema actual
+        const esOscuro = document.body.classList.contains('dark-mode');
+        capaBaseActual = (esOscuro
+            ? L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO' })
+            : capasBase.claro
+        ).addTo(map);
+        capaBaseActual.bringToBack();
+    }
+});
+
+document.getElementById('btnTema').addEventListener('click', () => {
+    const body = document.body;
+    body.classList.toggle('dark-mode');
+    const esOscuro = body.classList.contains('dark-mode');
+    document.getElementById('btnTema').textContent = esOscuro ? '☀️' : '🌙';
+
+    // Cambiar basemap si es modo calles
+    const baseSel = document.getElementById('basemapSelect').value;
+    if (baseSel !== 'satelite') {
+        if (capaBaseActual) map.removeLayer(capaBaseActual);
+        capaBaseActual = (esOscuro
+            ? L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO' })
+            : capasBase.claro
+        ).addTo(map);
+        capaBaseActual.bringToBack();
+    }
+});
+
+// ============================================================
+// 17. TOGGLE PANEL (MÓVIL / ESCRITORIO)
+// ============================================================
+document.getElementById('togglePanel').addEventListener('click', () => {
+    const panel = document.getElementById('panelFiltros');
+    panel.classList.toggle('collapsed');
+    const colapsado = panel.classList.contains('collapsed');
+    document.getElementById('togglePanel').textContent = colapsado ? '☰' : '✕';
+});
+
+// ============================================================
+// 18. INICIO
 // ============================================================
 cargarEscenario('inundacion');
