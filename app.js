@@ -13,9 +13,9 @@ const COLORES = {
 // 2. RUTAS DE TUS ARCHIVOS GEOJSON
 // ============================================================
 const ARCHIVOS = {
-    inundacion:      "inundacion.geojson",
-    mov_masa:        "mov_masa.geojson",
-    deficit_hidrico: "deficit_hidrico.geojson"
+    inundacion:      "inundacion.topojson",
+    mov_masa:        "mov_masa.topojson",
+    deficit_hidrico: "deficit_hidrico.topojson"
 };
 
 // ============================================================
@@ -62,7 +62,9 @@ function colorPorNivel(nivel) {
 async function cargarEscenario(tipo) {
     if (!cache[tipo]) {
         const r = await fetch(ARCHIVOS[tipo]);
-        cache[tipo] = await r.json();
+        const topo = await r.json();
+        const nombreObjeto = Object.keys(topo.objects)[0];
+        cache[tipo] = topojson.feature(topo, topo.objects[nombreObjeto]);
     }
     dibujar(tipo, cache[tipo]);
     llenarDepartamentos(cache[tipo]);
