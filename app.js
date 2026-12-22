@@ -30,7 +30,7 @@ const CAMPOS_RIESGO = {
 };
 
 // ============================================================
-// 4. MAPA BASE: SOLO SATELITAL (activo por defecto)
+// 4. MAPA BASE: SATELITAL POR DEFECTO
 // ============================================================
 const map = L.map('map', { zoomControl: true }).setView([-9.19, -75.0], 5);
 
@@ -85,7 +85,7 @@ async function cargarEscenario(tipo, mantenerFiltros = false) {
 }
 
 // ============================================================
-// 8. DIBUJAR DISTRITOS (borde plomo tenue visible)
+// 8. DIBUJAR DISTRITOS (borde plomo MUY tenue)
 // ============================================================
 function dibujar(tipo, geojson) {
     if (capaActual) map.removeLayer(capaActual);
@@ -97,9 +97,9 @@ function dibujar(tipo, geojson) {
             return {
                 fillColor: colorPorNivel(nivel),
                 fillOpacity: 0.92,
-                color: "#999999",
-                weight: 0.45,
-                opacity: 0.75
+                color: "#a8a8a8",
+                weight: 0.3,
+                opacity: 0.55
             };
         },
         onEachFeature: (feat, layer) => {
@@ -117,7 +117,7 @@ function dibujar(tipo, geojson) {
 }
 
 // ============================================================
-// 9. BORDES DEPARTAMENTALES (negros, desde DEPARTAMENTOS.topojson)
+// 9. BORDES DEPARTAMENTALES (negro ligero, desde DEPARTAMENTOS.topojson)
 // ============================================================
 async function cargarDepartamentos() {
     try {
@@ -129,7 +129,12 @@ async function cargarDepartamentos() {
         if (capaDepartamentos) map.removeLayer(capaDepartamentos);
         capaDepartamentos = L.geoJSON(geojson, {
             interactive: false,
-            style: { fill: false, color: "#111111", weight: 1.1, opacity: 0.9 }
+            style: {
+                fill: false,
+                color: "#000000",
+                weight: 1.0,
+                opacity: 0.9
+            }
         }).addTo(map);
     } catch (e) {
         console.warn("No se pudo cargar DEPARTAMENTOS.topojson", e);
@@ -290,7 +295,7 @@ document.getElementById('btnBuscar').addEventListener('click', () => {
                    (!dist || p.NOMBDIST === dist);
 
         if (ok) {
-            layer.setStyle({ opacity: 1, fillOpacity: 0.95, weight: 0.5, color: "#999999" });
+            layer.setStyle({ opacity: 1, fillOpacity: 0.95, weight: 0.4, color: "#a8a8a8" });
             bounds = bounds ? bounds.extend(layer.getBounds()) : layer.getBounds();
             encontrados.push(p);
         } else {
