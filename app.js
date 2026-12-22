@@ -18,6 +18,8 @@ const ARCHIVOS = {
     deficit_hidrico: "deficit_hidrico.topojson"
 };
 
+const ARCHIVO_DEPARTAMENTOS = "DEPARTAMENTOS.topojson";
+
 // ============================================================
 // 3. CAMPOS DE RIESGO
 // ============================================================
@@ -28,20 +30,13 @@ const CAMPOS_RIESGO = {
 };
 
 // ============================================================
-// 4. MAPA BASE
+// 4. MAPA BASE: SOLO SATELITAL (activo por defecto)
 // ============================================================
 const map = L.map('map', { zoomControl: true }).setView([-9.19, -75.0], 5);
 
-const capasBase = {
-    claro: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
-        attribution: '© OpenStreetMap © CARTO'
-    }),
-    satelite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri'
-    })
-};
-
-let capaBaseActual = capasBase.claro.addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '© Esri'
+}).addTo(map);
 
 // ============================================================
 // 5. ESTADO
@@ -71,7 +66,7 @@ function colorPorNivel(nivel) {
 }
 
 // ============================================================
-// 7. CARGA
+// 7. CARGA DE ESCENARIO
 // ============================================================
 async function cargarEscenario(tipo, mantenerFiltros = false) {
     if (!cache[tipo]) {
@@ -86,12 +81,11 @@ async function cargarEscenario(tipo, mantenerFiltros = false) {
     if (!mantenerFiltros) {
         llenarDepartamentos(cache[tipo]);
     }
-    dibujarBordesDepartamentos(cache[tipo]);
     actualizarEtiquetasPorZoom();
 }
 
 // ============================================================
-// 8. DIBUJAR DISTRITOS (borde plomo MUY tenue)
+// 8. DIBUJAR DISTRITOS (borde plomo tenue visible)
 // ============================================================
 function dibujar(tipo, geojson) {
     if (capaActual) map.removeLayer(capaActual);
@@ -102,10 +96,10 @@ function dibujar(tipo, geojson) {
             const nivel = feat.properties[campoRiesgo];
             return {
                 fillColor: colorPorNivel(nivel),
-                fillOpacity: 0.95,
-                color: "#cccccc",
-                weight: 0.25,
-                opacity: 0.4
+                fillOpacity: 0.92,
+                color: "#999999",
+                weight: 0.45,
+                opacity: 0.75
             };
         },
         onEachFeature: (feat, layer) => {
@@ -123,45 +117,27 @@ function dibujar(tipo, geojson) {
 }
 
 // ============================================================
-// 9. BORDES DEPARTAMENTALES REALES (contorno exterior fusionado)
+// 9. BORDES DEPARTAMENTALES (negros, desde DEPARTAMENTOS.topojson)
 // ============================================================
-function dibujarBordesDepartamentos(geojson) {
-    if (capaDepartamentos) map.removeLayer(capaDepartamentos);
-    const grupos = {};
-    geojson.features.forEach(f => {
-        const d = f.properties.NOMBDEP;
-        if (!d) return;
-        if (!grupos[d]) grupos[d] = [];
-        grupos[d].push(f);
-    });
+async function cargarDepartamentos() {
+    try {
+        const r = await fetch(ARCHIVO_DEPARTAMENTOS);
+        const topo = await r.json();
+        const nombreObjeto = Object.keys(topo.objects)[0];
+        const geojson = topojson.feature(topo, topo.objects[nombreObjeto]);
 
-    const featuresDep = [];
-    Object.keys(grupos).forEach(dep => {
-        // Fusionar todos los distritos del departamento en un solo polígono exterior
-        let merged = grupos[dep][0];
-        for (let i = 1; i < grupos[dep].length; i++) {
-            try {
-                const u = turf.union(turf.feature(merged), turf.feature(grupos[dep][i]));
-                if (u) merged = u;
-            } catch (e) { /* ignorar si falla una unión */ }
-        }
-        if (merged) {
-            featuresDep.push({
-                type: "Feature",
-                properties: { NOMBDEP: dep },
-                geometry: merged.geometry
-            });
-        }
-    });
-
-    capaDepartamentos = L.geoJSON({ type: "FeatureCollection", features: featuresDep }, {
-        interactive: false,
-        style: { fill: false, color: "#111111", weight: 0.9, opacity: 0.85 }
-    }).addTo(map);
+        if (capaDepartamentos) map.removeLayer(capaDepartamentos);
+        capaDepartamentos = L.geoJSON(geojson, {
+            interactive: false,
+            style: { fill: false, color: "#111111", weight: 1.1, opacity: 0.9 }
+        }).addTo(map);
+    } catch (e) {
+        console.warn("No se pudo cargar DEPARTAMENTOS.topojson", e);
+    }
 }
 
 // ============================================================
-// 10. ETIQUETAS
+// 10. ETIQUETAS SEGÚN ZOOM
 // ============================================================
 function actualizarEtiquetasPorZoom() {
     const z = map.getZoom();
@@ -314,11 +290,11 @@ document.getElementById('btnBuscar').addEventListener('click', () => {
                    (!dist || p.NOMBDIST === dist);
 
         if (ok) {
-            layer.setStyle({ opacity: 1, fillOpacity: 0.95, weight: 0.25, color: "#cccccc" });
+            layer.setStyle({ opacity: 1, fillOpacity: 0.95, weight: 0.5, color: "#999999" });
             bounds = bounds ? bounds.extend(layer.getBounds()) : layer.getBounds();
             encontrados.push(p);
         } else {
-            layer.setStyle({ opacity: 0.1, fillOpacity: 0.04, weight: 0.15 });
+            layer.setStyle({ opacity: 0.15, fillOpacity: 0.05, weight: 0.2 });
         }
     });
 
@@ -357,17 +333,7 @@ map.on('zoomend', () => {
 });
 
 // ============================================================
-// 15. BASEMAP
-// ============================================================
-document.getElementById('basemapSelect').addEventListener('change', e => {
-    if (capaBaseActual) map.removeLayer(capaBaseActual);
-    if (e.target.value === 'satelite') capaBaseActual = capasBase.satelite.addTo(map);
-    else capaBaseActual = capasBase.claro.addTo(map);
-    capaBaseActual.bringToBack();
-});
-
-// ============================================================
-// 16. TOGGLE PANEL
+// 15. TOGGLE PANEL
 // ============================================================
 document.getElementById('togglePanel').addEventListener('click', () => {
     const panel = document.getElementById('panelFiltros');
@@ -377,6 +343,7 @@ document.getElementById('togglePanel').addEventListener('click', () => {
 });
 
 // ============================================================
-// 17. INICIO
+// 16. INICIO
 // ============================================================
 cargarEscenario('inundacion');
+cargarDepartamentos();
