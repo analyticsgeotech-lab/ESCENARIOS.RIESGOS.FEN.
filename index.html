@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESCENARIO DISTRITAL FEN</title>
+    <title>ESCENARIO DE RIESGOS - FENÓMENO EL NIÑO 2026 - 2027</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
         body {
@@ -16,22 +16,36 @@
         /* Panel de filtros */
         .panel {
             position: absolute; top: 10px; left: 10px; z-index: 1000;
-            background: rgba(255, 255, 255, 0.96);
-            padding: 14px; border-radius: 10px;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.28);
-            width: 300px; max-width: calc(100vw - 40px);
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 10px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.3);
+            width: 310px; max-width: calc(100vw - 40px);
+            overflow: hidden;
             transition: transform 0.25s ease, opacity 0.25s ease;
         }
         .panel.collapsed {
-            transform: translateX(-340px);
+            transform: translateX(-350px);
             opacity: 0;
             pointer-events: none;
         }
-        .panel h3 {
-            margin: 0 0 10px 0;
-            font-size: 16px;
+
+        /* Cabecera destacada del título */
+        .panel-header {
+            background: #0b3d6e;
+            color: #ffffff;
+            padding: 12px 14px;
             text-align: center;
+        }
+        .panel-header h3 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 800;
+            line-height: 1.3;
             letter-spacing: 0.5px;
+        }
+
+        .panel-body {
+            padding: 12px 14px 14px 14px;
         }
         .panel label {
             font-size: 12px;
@@ -65,35 +79,23 @@
 
         /* Botón flotante para ocultar/mostrar panel */
         #togglePanel {
-            position: absolute; top: 10px; left: 322px; z-index: 1100;
+            position: absolute; top: 10px; left: 332px; z-index: 1100;
             width: 36px; height: 36px; border-radius: 8px;
             border: 1px solid #ccc;
             background: #fff; color: #222;
             font-size: 18px; cursor: pointer;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25);
             display: flex; align-items: center; justify-content: center;
             transition: left 0.25s ease;
         }
         .panel.collapsed ~ #togglePanel { left: 10px; }
 
-        /* Selector de basemap arriba a la derecha */
-        .top-controls {
-            position: absolute; top: 10px; right: 10px; z-index: 1000;
-        }
-        .top-controls select {
-            padding: 6px 10px; border-radius: 6px;
-            border: 1px solid #ccc;
-            background: rgba(255,255,255,0.96); color: #222;
-            font-size: 13px; cursor: pointer;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.22);
-        }
-
         /* Leyenda */
         .leyenda {
             position: absolute; bottom: 15px; right: 15px; z-index: 1000;
-            background: rgba(255, 255, 255, 0.96);
+            background: rgba(255, 255, 255, 0.97);
             padding: 10px 14px; border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.25); font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.28); font-size: 12px;
             border: 1px solid #ddd; max-width: 230px;
         }
         .leyenda h4 { margin: 0 0 6px 0; font-size: 12px; }
@@ -108,7 +110,7 @@
             font-size: 10px; line-height: 1.35; color: #444;
         }
 
-        /* Etiquetas de departamentos y distritos */
+        /* Etiquetas */
         .label-dep {
             background: transparent; border: none; box-shadow: none;
             font-weight: 800; font-size: 12px; color: #000;
@@ -122,17 +124,12 @@
             white-space: nowrap;
         }
 
-        /* Móvil: mismo esquema, panel más compacto */
         @media (max-width: 600px) {
-            .panel {
-                width: 220px;
-                padding: 10px;
-                top: 8px; left: 8px;
-            }
-            .panel h3 { font-size: 13px; }
-            #togglePanel { left: 236px; top: 8px; width: 34px; height: 34px; }
+            .panel { width: 235px; top: 8px; left: 8px; }
+            .panel-header h3 { font-size: 13px; }
+            .panel-body { padding: 10px; }
+            #togglePanel { left: 250px; top: 8px; width: 34px; height: 34px; }
             .leyenda { bottom: 8px; right: 8px; font-size: 11px; padding: 8px; max-width: 190px; }
-            .top-controls { top: 8px; right: 8px; }
         }
     </style>
 </head>
@@ -140,36 +137,32 @@
     <div id="map"></div>
 
     <div class="panel" id="panelFiltros">
-        <h3>ESCENARIO DISTRITAL FEN</h3>
+        <div class="panel-header">
+            <h3>ESCENARIO DE RIESGOS - FENÓMENO EL NIÑO 2026 - 2027</h3>
+        </div>
+        <div class="panel-body">
+            <label>Escenario de Riesgo:</label>
+            <select id="tipoPeligro">
+                <option value="inundacion">Inundaciones</option>
+                <option value="mov_masa">Movimientos en Masa</option>
+                <option value="deficit_hidrico">Déficit Hídrico</option>
+            </select>
 
-        <label>Escenario de Riesgo:</label>
-        <select id="tipoPeligro">
-            <option value="inundacion">Inundaciones</option>
-            <option value="mov_masa">Movimientos en Masa</option>
-            <option value="deficit_hidrico">Déficit Hídrico</option>
-        </select>
+            <label>Departamento:</label>
+            <select id="departamento"><option value="">-- Todos --</option></select>
 
-        <label>Departamento:</label>
-        <select id="departamento"><option value="">-- Todos --</option></select>
+            <label>Provincia:</label>
+            <select id="provincia"><option value="">-- Todas --</option></select>
 
-        <label>Provincia:</label>
-        <select id="provincia"><option value="">-- Todas --</option></select>
+            <label>Distrito:</label>
+            <select id="distrito"><option value="">-- Todos --</option></select>
 
-        <label>Distrito:</label>
-        <select id="distrito"><option value="">-- Todos --</option></select>
-
-        <button id="btnBuscar">OK / Buscar</button>
-        <div class="resultado" id="resultado"></div>
+            <button id="btnBuscar">OK / Buscar</button>
+            <div class="resultado" id="resultado"></div>
+        </div>
     </div>
 
     <button id="togglePanel" title="Ocultar/Mostrar filtros">☰</button>
-
-    <div class="top-controls">
-        <select id="basemapSelect" title="Mapa base">
-            <option value="claro">Calles</option>
-            <option value="satelite">Satelital</option>
-        </select>
-    </div>
 
     <div class="leyenda">
         <h4>NIVELES DE RIESGO</h4>
@@ -184,9 +177,8 @@
         </div>
     </div>
 
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/topojson-client@3"></script>
-    <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
